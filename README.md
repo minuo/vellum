@@ -17,6 +17,7 @@ Vellum 是一个**本地优先（local-first）** 的 Markdown 笔记与文档�
 - **专注工具**：焦点模式、番茄钟（15 / 25 / 50 分钟及自定义时长）。
 - **命令面板**：`Ctrl/Cmd + K` 快速跳转笔记或执行命令。
 - **多标签页提示**：其他标签页写入数据时提示重新加载，避免静默覆盖。
+- **离线可用**：生产构建注册 Service Worker，首次加载后可离线打开；提供 Web App Manifest，可安装为独立应用。
 
 ## 技术栈
 
@@ -27,6 +28,7 @@ Vellum 是一个**本地优先（local-first）** 的 Markdown 笔记与文档�
 | 样式 | Tailwind CSS 4 |
 | Markdown | marked + DOMPurify + highlight.js |
 | 图标 | lucide-react |
+| 字体 | 自托管 Plus Jakarta Sans / JetBrains Mono（OFL） |
 | 测试 | Vitest + jsdom |
 | 存储 | localStorage（文本）+ IndexedDB（图片） |
 
@@ -61,13 +63,20 @@ npm run dev
 - 图片保存在 IndexedDB 中，单张不超过 15MB；较大的图片会自动压缩到最长边 2048px。
 - 当 `localStorage` 写入失败（例如配额已满）时，页头与编辑器底部会显示 **Save failed**，请立即通过「Import / Backup」导出备份。
 - 超过一周未备份（或首次使用满一周仍未备份）时，启动后会提示一次，可直接打开备份弹窗；备份文件超过 50MB 会被拒绝并给出提示。
-- 弹窗支持焦点陷阱，关闭后会把焦点归还给触发按钮。
+- 弹窗支持焦点陷阱；关闭后焦点回到触发按钮，触发元素已卸载时回到主工作区。
 - 「Import / Backup」会显示 Workspace 数据占用（以约 5MB 的 localStorage 上限为参考）和浏览器源配额，并可申请持久化存储；获得授权后，浏览器不会在空间不足时自动清理数据。
 - 多标签页同时编辑时，其他标签页的写入会触发顶部提示；可选择重新加载以载入最新数据（当前标签页未保存的改动会丢失）。
 - 若界面发生未捕获异常，会显示兜底页；数据仍保存在浏览器中，可重新加载，或先导出备份再处理。
 - 启动时会清理超过 24 小时且未被任何笔记或模板引用的图片；备份文件只包含实际被引用的图片。
 - 数据不会跨浏览器或跨设备同步；清除站点数据会永久删除内容，建议定期导出备份。
-- Google Fonts 为外部字体资源，离线时会回退到系统字体，不影响功能。
+
+## 离线与 PWA
+
+- 生产构建会生成 `sw.js`，预缓存应用壳、全部 JS/CSS chunk、字体和图标；首次在线加载完成后即可离线打开。
+- 开发模式（`npm run dev`）不注册 Service Worker，避免缓存干扰；请用 `npm run build` + `npm run preview` 验证离线行为。
+- 每次构建都会生成新的缓存版本，旧缓存会在 Service Worker 激活时清理。
+- `site.webmanifest` 与 `icons/` 提供安装信息；支持安装为独立窗口应用。
+- 字体已本地化到 `public/fonts/`，不再请求 Google Fonts；许可证见同目录 `OFL-*.txt`。
 
 ## 快捷键
 
@@ -116,6 +125,7 @@ Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理
 - `highlight.js` 使用 `core` 构建并按需注册常用语言（bash、c/cpp/csharp、css、diff、dockerfile、go、ini、java、javascript、json、markdown、php、powershell、python、ruby、rust、scss、sql、typescript、xml、yaml）；新增语言时在 `src/utils/markdown.ts` 中注册。
 - 生产构建将 React、Markdown 相关依赖和图标库拆为独立 vendor chunk，便于浏览器长期缓存。
 - 全文搜索按笔记对象缓存小写文本，标签统计在标签或笔记集合未变化时直接复用，避免输入时重复扫描。
+- 字体改为本地 WOFF2，生产构建不再发起任何 Google Fonts 请求；Service Worker 预缓存全部静态资源。
 
 ### 状态与持久化
 
