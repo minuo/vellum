@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -369,13 +370,24 @@ export function WorkspaceHeader({
           <div
             role="status"
             aria-live="polite"
-            title={saveStatus === 'saving' ? 'Saving changes...' : 'All changes saved locally'}
+            title={
+              saveStatus === 'saving'
+                ? 'Saving changes...'
+                : saveStatus === 'error'
+                  ? 'Local storage is full or unavailable. Changes are not being saved.'
+                  : 'All changes saved locally'
+            }
             className="flex items-center justify-end gap-1 sm:gap-1.5 pl-1.5 sm:pl-2 border-l border-slate-200 dark:border-slate-800 sm:min-w-[74px] text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0"
           >
             {saveStatus === 'saving' ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 animate-spin shrink-0" />
                 <span className="text-slate-500 dark:text-slate-400">Saving...</span>
+              </>
+            ) : saveStatus === 'error' ? (
+              <>
+                <AlertCircle className="h-3.5 w-3.5 text-red-600 dark:text-red-400 shrink-0" />
+                <span className="text-red-600 dark:text-red-400">Save failed</span>
               </>
             ) : (
               <>

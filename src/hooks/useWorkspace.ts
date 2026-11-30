@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SEED_FOLDERS, SEED_NOTES, SEED_TEMPLATES } from '../data/seedWorkspace';
+import { useDebouncedValue } from './useDebouncedValue';
 import {
   Folder,
   NoteDoc,
@@ -34,12 +35,169 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
-function writeStorage<T>(key: string, value: T): void {
+function readSanitizedStorage<T>(
+  key: string,
+  fallback: T,
+  sanitize: (parsed: unknown) => T | null
+): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return sanitize(JSON.parse(raw)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStringStorage(key: string, fallback: string | null): string | null {
+  const value = readStorage<unknown>(key, fallback);
+  return typeof value === 'string' && value ? value : fallback;
+}
+
+function readStringArrayStorage(key: string, fallback: string[]): string[] {
+  const value = readStorage<unknown>(key, fallback);
+  if (!Array.isArray(value)) return fallback;
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function writeStorage<T>(key: string, value: T): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore storage quota errors gracefully
+    return false;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function sanitizeFolders(parsed: unknown): Folder[] | null {
+  if (!Array.isArray(parsed)) return null;
+
+  const now = Date.now();
+  const folders: Folder[] = [];
+  const seen = new Set<string>();
+
+  for (const item of parsed) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    folders.push({
+      id,
+      name:
+        typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Untitled Folder',
+      parentId: typeof item.parentId === 'string' && item.parentId ? item.parentId : null,
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : now,
+    });
+  }
+
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  return folders.map((folder) => {
+    if (!folder.parentId) return folder;
+    if (!byId.has(folder.parentId)) return { ...folder, parentId: null };
+
+    const visited = new Set<string>([folder.id]);
+    let parentId: string | null = folder.parentId;
+    while (parentId) {
+      if (visited.has(parentId)) return { ...folder, parentId: null };
+      visited.add(parentId);
+      parentId = byId.get(parentId)?.parentId ?? null;
+    }
+    return folder;
+  });
+}
+
+function sanitizeNotes(parsed: unknown, validFolderIds: Set<string>): NoteDoc[] | null {
+  if (!Array.isArray(parsed)) return null;
+
+  const now = Date.now();
+  const notes: NoteDoc[] = [];
+  const seen = new Set<string>();
+
+  for (const item of parsed) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    const tags = Array.isArray(item.tags)
+      ? Array.from(
+          new Set(
+            item.tags.filter(
+              (tag): tag is string => typeof tag === 'string' && tag.trim().length > 0
+            )
+          )
+        )
+      : [];
+
+    notes.push({
+      id,
+      title: typeof item.title === 'string' ? item.title : 'Untitled Note',
+      content: typeof item.content === 'string' ? item.content : '',
+      folderId:
+        typeof item.folderId === 'string' && validFolderIds.has(item.folderId)
+          ? item.folderId
+          : null,
+      tags,
+      pinned: typeof item.pinned === 'boolean' ? item.pinned : undefined,
+      targetWordCount:
+        typeof item.targetWordCount === 'number' && item.targetWordCount > 0
+          ? item.targetWordCount
+          : null,
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : now,
+      updatedAt:
+        typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+          ? item.updatedAt
+          : now,
+    });
+  }
+
+  return notes;
+}
+
+function sanitizeTemplates(parsed: unknown): NoteTemplate[] | null {
+  if (!Array.isArray(parsed)) return null;
+
+  const now = Date.now();
+  const templates: NoteTemplate[] = [];
+  const seen = new Set<string>();
+
+  for (const item of parsed) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    templates.push({
+      id,
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Untitled Template',
+      content: typeof item.content === 'string' ? item.content : '',
+      tags: Array.isArray(item.tags)
+        ? Array.from(
+            new Set(
+              item.tags.filter(
+                (tag): tag is string => typeof tag === 'string' && tag.trim().length > 0
+              )
+            )
+          )
+        : [],
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : now,
+    });
+  }
+
+  return templates;
 }
 
 function generateId(prefix: string): string {
@@ -55,32 +213,35 @@ function normalizeTag(raw: string): string {
     .toLowerCase()
     .replace(/^#+/, '')
     .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9_-]/g, '');
+    .replace(/[^\p{L}\p{N}_-]/gu, '');
 }
 
 export function useWorkspace() {
   const [folders, setFolders] = useState<Folder[]>(() =>
-    readStorage<Folder[]>(STORAGE_KEYS.FOLDERS, SEED_FOLDERS)
+    readSanitizedStorage(STORAGE_KEYS.FOLDERS, SEED_FOLDERS, sanitizeFolders)
   );
-  const [notes, setNotes] = useState<NoteDoc[]>(() =>
-    readStorage<NoteDoc[]>(STORAGE_KEYS.NOTES, SEED_NOTES)
-  );
-  const [templates, setTemplates] = useState<NoteTemplate[]>(() =>
-    readStorage<NoteTemplate[]>(STORAGE_KEYS.TEMPLATES, SEED_TEMPLATES)
-  );
-  const [activeNoteId, setActiveNoteId] = useState<string | null>(() => {
-    const stored = readStorage<string | null>(STORAGE_KEYS.ACTIVE_NOTE, SEED_NOTES[0]?.id ?? null);
-    return stored;
+  const [notes, setNotes] = useState<NoteDoc[]>(() => {
+    const validFolderIds = new Set(folders.map((folder) => folder.id));
+    return readSanitizedStorage(STORAGE_KEYS.NOTES, SEED_NOTES, (parsed) =>
+      sanitizeNotes(parsed, validFolderIds)
+    );
   });
+  const [templates, setTemplates] = useState<NoteTemplate[]>(() =>
+    readSanitizedStorage(STORAGE_KEYS.TEMPLATES, SEED_TEMPLATES, sanitizeTemplates)
+  );
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(() =>
+    readStringStorage(STORAGE_KEYS.ACTIVE_NOTE, SEED_NOTES[0]?.id ?? null)
+  );
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>(() =>
-    readStorage<string[]>(
+    readStringArrayStorage(
       STORAGE_KEYS.EXPANDED_FOLDERS,
       SEED_FOLDERS.map((f) => f.id)
     )
   );
-  const [viewMode, setViewMode] = useState<ViewMode>(() =>
-    readStorage<ViewMode>(STORAGE_KEYS.VIEW_MODE, 'split')
-  );
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const stored = readStorage<unknown>(STORAGE_KEYS.VIEW_MODE, 'split');
+    return stored === 'edit' || stored === 'split' || stored === 'preview' ? stored : 'split';
+  });
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = readStorage<ThemeMode | null>(STORAGE_KEYS.THEME, null);
     if (saved === 'light' || saved === 'dark') return saved;
@@ -89,14 +250,20 @@ export function useWorkspace() {
     }
     return 'light';
   });
-  const [splitRatio, setSplitRatio] = useState<number>(() =>
-    readStorage<number>(STORAGE_KEYS.SPLIT_RATIO, 0.5)
-  );
-  const [sortMode, setSortMode] = useState<NoteSortMode>(() =>
-    readStorage<NoteSortMode>(STORAGE_KEYS.SORT_MODE, 'updated')
-  );
+  const [splitRatio, setSplitRatio] = useState<number>(() => {
+    const stored = readStorage<unknown>(STORAGE_KEYS.SPLIT_RATIO, 0.5);
+    return typeof stored === 'number' && Number.isFinite(stored)
+      ? Math.min(0.72, Math.max(0.28, stored))
+      : 0.5;
+  });
+  const [sortMode, setSortMode] = useState<NoteSortMode>(() => {
+    const stored = readStorage<unknown>(STORAGE_KEYS.SORT_MODE, 'updated');
+    return stored === 'updated' || stored === 'title' || stored === 'created'
+      ? stored
+      : 'updated';
+  });
   const [navHistory, setNavHistory] = useState<{ stack: string[]; index: number }>(() => {
-    const initial = readStorage<string | null>(STORAGE_KEYS.ACTIVE_NOTE, SEED_NOTES[0]?.id ?? null);
+    const initial = readStringStorage(STORAGE_KEYS.ACTIVE_NOTE, SEED_NOTES[0]?.id ?? null);
     return initial ? { stack: [initial], index: 0 } : { stack: [], index: -1 };
   });
 
@@ -115,11 +282,15 @@ export function useWorkspace() {
 
   // Persist workspace entities
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.FOLDERS, folders);
+    if (!writeStorage(STORAGE_KEYS.FOLDERS, folders)) {
+      setSaveStatus('error');
+    }
   }, [folders]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.TEMPLATES, templates);
+    if (!writeStorage(STORAGE_KEYS.TEMPLATES, templates)) {
+      setSaveStatus('error');
+    }
   }, [templates]);
 
   useEffect(() => {
@@ -134,9 +305,9 @@ export function useWorkspace() {
     }
 
     saveTimerRef.current = window.setTimeout(() => {
-      writeStorage(STORAGE_KEYS.NOTES, latestNotesRef.current);
+      const saved = writeStorage(STORAGE_KEYS.NOTES, latestNotesRef.current);
       saveTimerRef.current = null;
-      setSaveStatus('saved');
+      setSaveStatus(saved ? 'saved' : 'error');
     }, 350);
 
     return () => {
@@ -215,12 +386,15 @@ export function useWorkspace() {
     return notes.filter((n) => n.tags.includes(selectedTag));
   }, [notes, selectedTag]);
 
+  // Debounced search keeps typing responsive while full-text scanning runs after a short pause.
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 120);
+
   // Instant full-text search matches (respects selectedTag if one is active, or searches all)
   const searchResults = useMemo(() => {
-    if (!searchQuery.trim()) return [];
+    if (!debouncedSearchQuery.trim()) return [];
     const pool = selectedTag ? tagFilteredNotes : notes;
-    return searchNotes(pool, folders, searchQuery);
-  }, [searchQuery, selectedTag, tagFilteredNotes, notes, folders]);
+    return searchNotes(pool, folders, debouncedSearchQuery);
+  }, [debouncedSearchQuery, selectedTag, tagFilteredNotes, notes, folders]);
 
   const navigateToNote = useCallback((noteId: string | null) => {
     setActiveNoteId(noteId);

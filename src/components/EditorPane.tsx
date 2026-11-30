@@ -1268,7 +1268,22 @@ export function EditorPane({
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
             ·
           </span>
-          <span>{saveStatus === 'saving' ? 'Saving...' : 'Saved locally'}</span>
+          <span
+            className={
+              saveStatus === 'error' ? 'text-red-600 dark:text-red-400 font-medium' : undefined
+            }
+            title={
+              saveStatus === 'error'
+                ? 'Local storage is full or unavailable. Export a backup to avoid data loss.'
+                : undefined
+            }
+          >
+            {saveStatus === 'saving'
+              ? 'Saving...'
+              : saveStatus === 'error'
+                ? 'Save failed — storage full'
+                : 'Saved locally'}
+          </span>
         </div>
       </footer>
     </div>

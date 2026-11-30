@@ -15,6 +15,7 @@ import {
   extractVellumImageIds,
   getAllImageRecords,
   getImageMap,
+  pruneOrphanedImageRecords,
   restoreImageRecords,
 } from './utils/imageStore';
 import {
@@ -159,6 +160,21 @@ export default function App() {
   const [noteToSaveAsTemplate, setNoteToSaveAsTemplate] = useState<NoteDoc | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Reclaim unreferenced images left behind by previous sessions. A grace period
+  // protects recent uploads and in-memory undo history.
+  const startupNotesRef = useRef(notes);
+  const startupTemplatesRef = useRef(templates);
+  useEffect(() => {
+    const referencedIds = new Set<string>();
+    for (const note of startupNotesRef.current) {
+      for (const id of extractVellumImageIds(note.content)) referencedIds.add(id);
+    }
+    for (const template of startupTemplatesRef.current) {
+      for (const id of extractVellumImageIds(template.content)) referencedIds.add(id);
+    }
+    void pruneOrphanedImageRecords(referencedIds);
+  }, []);
 
   const showToast = useCallback(
     (message: string, action?: { label: string; onAction: () => void }) => {
@@ -328,7 +344,14 @@ export default function App() {
 
   const handleDownloadBackup = useCallback(async () => {
     const backup = exportWorkspaceBackup();
-    const images = await getAllImageRecords();
+    const referencedIds = new Set<string>();
+    for (const note of notes) {
+      for (const id of extractVellumImageIds(note.content)) referencedIds.add(id);
+    }
+    for (const template of templates) {
+      for (const id of extractVellumImageIds(template.content)) referencedIds.add(id);
+    }
+    const images = (await getAllImageRecords()).filter((image) => referencedIds.has(image.id));
     const fullBackup = images.length > 0 ? { ...backup, images } : backup;
     const dateSlug = new Date().toISOString().slice(0, 10);
     const filename = `vellum-backup-${dateSlug}.json`;
@@ -338,7 +361,7 @@ export default function App() {
       'application/json;charset=utf-8'
     );
     showToast(`Downloaded ${filename}`);
-  }, [exportWorkspaceBackup, showToast]);
+  }, [exportWorkspaceBackup, notes, templates, showToast]);
 
   const handleRequestDeleteFolder = useCallback(
     (folder: Folder) => {

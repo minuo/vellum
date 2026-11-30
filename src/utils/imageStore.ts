@@ -257,6 +257,50 @@ export async function restoreImageRecords(records: StoredImageRecord[]): Promise
   }
 }
 
+export async function deleteImageRecords(ids: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  for (const id of uniqueIds) {
+    memoryCache.delete(id);
+  }
+
+  try {
+    const db = await openImageDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const id of uniqueIds) {
+        store.delete(id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to delete images.'));
+    });
+  } catch {
+    // Ignore IndexedDB delete failure gracefully
+  }
+}
+
+/**
+ * Deletes stored images that are no longer referenced by any note or template.
+ * Only images older than the grace period are removed so that recent edits and
+ * undo history are never invalidated.
+ */
+export async function pruneOrphanedImageRecords(
+  referencedIds: Set<string>,
+  gracePeriodMs = 24 * 60 * 60 * 1000
+): Promise<number> {
+  const records = await getAllImageRecords();
+  const cutoff = Date.now() - gracePeriodMs;
+  const orphanIds = records
+    .filter((record) => !referencedIds.has(record.id) && record.createdAt <= cutoff)
+    .map((record) => record.id);
+
+  if (orphanIds.length === 0) return 0;
+  await deleteImageRecords(orphanIds);
+  return orphanIds.length;
+}
+
 export function extractVellumImageIds(markdown: string): string[] {
   const ids = new Set<string>();
   const regex = /vellum-img:\/\/([a-zA-Z0-9_-]+)/g;

@@ -348,18 +348,45 @@ export function renderMarkdownToHtml(markdown: string): string {
  * Toggles the N-th Markdown task checkbox (- [ ] / - [x]) in source text.
  */
 export function toggleMarkdownTaskAtIndex(markdown: string, targetIndex: number): string {
-  const taskRegex = /^([ \t]*(?:[-*+]|\d+\.)[ \t]+\[)([ xX])(\])/gm;
+  if (!markdown || targetIndex < 0) return markdown;
+
+  // Count only task items that the renderer actually turns into checkboxes.
+  // Fenced code blocks are skipped so their "- [ ]" examples never shift indices.
+  const lines = markdown.split('\n');
+  const fenceRegex = /^[ \t]{0,3}(`{3,}|~{3,})/;
+  let inFence = false;
+  let fenceChar = '';
   let currentIndex = 0;
 
-  return markdown.replace(taskRegex, (full, prefix, state, suffix) => {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+
+    const fenceMatch = line.match(fenceRegex);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker[0];
+      } else if (marker[0] === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+      continue;
+    }
+    if (inFence) continue;
+
+    const taskMatch = line.match(/^([ \t]*(?:[-*+]|\d+\.)[ \t]+\[)([ xX])(\])/);
+    if (!taskMatch) continue;
+
     if (currentIndex === targetIndex) {
-      currentIndex += 1;
-      const nextState = state.toLowerCase() === 'x' ? ' ' : 'x';
-      return `${prefix}${nextState}${suffix}`;
+      const nextState = taskMatch[2].toLowerCase() === 'x' ? ' ' : 'x';
+      lines[i] = `${taskMatch[1]}${nextState}${taskMatch[3]}${line.slice(taskMatch[0].length)}`;
+      return lines.join('\n');
     }
     currentIndex += 1;
-    return full;
-  });
+  }
+
+  return markdown;
 }
 
 const CJK_CHAR_REGEX =
@@ -495,7 +522,7 @@ export function slugifyFilename(title: string): string {
   const cleaned = title
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
   return cleaned || 'untitled-note';
 }
@@ -710,7 +737,7 @@ function normalizeImportedTag(raw: string): string {
     .replace(/^['"]|['"]$/g, '')
     .replace(/^#+/, '')
     .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9_-]/g, '');
+    .replace(/[^\p{L}\p{N}_-]/gu, '');
 }
 
 /**

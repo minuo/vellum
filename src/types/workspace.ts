@@ -23,7 +23,7 @@ export type ViewMode = 'edit' | 'split' | 'preview';
 
 export type ThemeMode = 'light' | 'dark';
 
-export type SaveStatus = 'saved' | 'saving';
+export type SaveStatus = 'saved' | 'saving' | 'error';
 
 export interface NoteTemplate {
   id: string;

@@ -7,6 +7,7 @@ import {
   toggleMarkdownTaskAtIndex,
 } from '../utils/markdown';
 import { getCachedImageRecord, getImageMap } from '../utils/imageStore';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { TableOfContents } from './TableOfContents';
 
 interface PreviewPaneProps {
@@ -38,6 +39,10 @@ export function PreviewPane({
   const scrollContainerRef = externalScrollRef ?? internalScrollRef;
   const proseContainerRef = useRef<HTMLDivElement>(null);
 
+  // Debounce expensive Markdown parsing while typing, but apply immediately on note switch.
+  const debouncedContent = useDebouncedValue(note.content, 120, note.id);
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 150);
+
   const knownNoteTitles = useMemo(() => {
     const set = new Set<string>();
     for (const item of allNotes) {
@@ -48,8 +53,8 @@ export function PreviewPane({
   }, [allNotes]);
 
   const { html: renderedHtml, headings } = useMemo(
-    () => renderMarkdownWithToc(note.content, knownNoteTitles, searchQuery),
-    [note.content, knownNoteTitles, searchQuery]
+    () => renderMarkdownWithToc(debouncedContent, knownNoteTitles, debouncedSearchQuery),
+    [debouncedContent, knownNoteTitles, debouncedSearchQuery]
   );
 
   useLayoutEffect(() => {
@@ -304,7 +309,7 @@ export function PreviewPane({
             </div>
           )}
 
-          {note.content.trim().length === 0 ? (
+          {debouncedContent.trim().length === 0 ? (
             <p className="text-sm text-slate-400 dark:text-slate-500 italic">
               Start writing Markdown in the editor pane to see the live preview here.
             </p>
