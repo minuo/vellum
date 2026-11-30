@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   BookmarkPlus,
@@ -21,17 +21,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Folder, NoteDoc, NoteSortMode, SearchMatch } from '../types/workspace';
+import { Folder, NoteMeta, NoteSortMode, SearchMatch } from '../types/workspace';
 import { getFolderPath } from '../utils/markdown';
 
 interface SidebarProps {
   folders: Folder[];
-  notes: NoteDoc[];
+  notes: NoteMeta[];
   activeNoteId: string | null;
   expandedFolderIds: string[];
   tagCounts: { tag: string; count: number }[];
   selectedTag: string | null;
-  tagFilteredNotes: NoteDoc[];
+  tagFilteredNotes: NoteMeta[];
   searchQuery: string;
   searchResults: SearchMatch[];
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -41,13 +41,13 @@ interface SidebarProps {
   onCreateFolder: (name: string, parentId: string | null) => void;
   onRenameFolder: (folderId: string, newName: string) => void;
   onRequestDeleteFolder: (folder: Folder) => void;
-  onRequestDeleteNote: (note: NoteDoc) => void;
+  onRequestDeleteNote: (noteId: string) => void;
   onMoveNote: (noteId: string, targetFolderId: string | null) => void;
   onMoveFolder: (folderId: string, targetParentId: string | null) => void;
   onSelectTag: (tag: string | null) => void;
   onSearchChange: (q: string) => void;
   onOpenTemplates: () => void;
-  onRequestSaveAsTemplate: (note: NoteDoc) => void;
+  onRequestSaveAsTemplate: (noteId: string) => void;
   onOpenDataModal: () => void;
   onOpenQuickSwitcher: () => void;
   sortMode: NoteSortMode;
@@ -60,6 +60,108 @@ interface SidebarProps {
     folderId: string | null
   ) => void;
 }
+
+interface NoteRowProps {
+  note: NoteMeta;
+  depth: number;
+  isActive: boolean;
+  onSelectNote: (noteId: string) => void;
+  onTogglePinNote: (noteId: string) => void;
+  onRequestSaveAsTemplate: (noteId: string) => void;
+  onRequestDeleteNote: (noteId: string) => void;
+}
+
+const NoteRow = memo(function NoteRow({
+  note,
+  depth,
+  isActive,
+  onSelectNote,
+  onTogglePinNote,
+  onRequestSaveAsTemplate,
+  onRequestDeleteNote,
+}: NoteRowProps) {
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/vellum-note-id', note.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      style={{ paddingLeft: `${12 + depth * 14}px` }}
+      className={`group flex items-center justify-between gap-1.5 pr-2 py-1.5 rounded-md text-xs transition-colors ${
+        isActive
+          ? 'bg-blue-50 text-blue-700 font-medium dark:bg-blue-950/50 dark:text-blue-300'
+          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => onSelectNote(note.id)}
+        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+      >
+        <FileText
+          className={`h-3.5 w-3.5 shrink-0 ${
+            isActive
+              ? 'text-blue-600 dark:text-blue-400'
+              : 'text-slate-400 dark:text-slate-500'
+          }`}
+        />
+        <span className="truncate">{note.title || 'Untitled Note'}</span>
+      </button>
+
+      <div className="flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePinNote(note.id);
+          }}
+          title={note.pinned ? 'Unpin note' : 'Pin note'}
+          aria-label={note.pinned ? `Unpin ${note.title || 'Untitled Note'}` : `Pin ${note.title || 'Untitled Note'}`}
+          className={`p-1 rounded transition-opacity hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer ${
+            note.pinned
+              ? 'opacity-100 text-amber-500 dark:text-amber-400'
+              : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
+        >
+          <Star className={`h-3 w-3 ${note.pinned ? 'fill-current' : ''}`} />
+        </button>
+        <div
+          className={`flex items-center gap-0.5 transition-opacity ${
+            isActive
+              ? 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100'
+              : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRequestSaveAsTemplate(note.id);
+            }}
+            title="Save as template"
+            aria-label={`Save ${note.title || 'Untitled Note'} as template`}
+            className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+          >
+            <BookmarkPlus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRequestDeleteNote(note.id);
+            }}
+            title="Delete note"
+            aria-label={`Delete ${note.title || 'Untitled Note'}`}
+            className="p-1 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export function Sidebar({
   folders,
@@ -118,7 +220,7 @@ export function Sidebar({
   }, [folders]);
 
   const compareNotes = useMemo(() => {
-    return (a: NoteDoc, b: NoteDoc) => {
+    return (a: NoteMeta, b: NoteMeta) => {
       if (sortMode === 'title') {
         return (a.title || 'Untitled Note').localeCompare(b.title || 'Untitled Note');
       }
@@ -130,7 +232,7 @@ export function Sidebar({
   }, [sortMode]);
 
   const notesByFolder = useMemo(() => {
-    const map = new Map<string | null, NoteDoc[]>();
+    const map = new Map<string | null, NoteMeta[]>();
     for (const note of notes) {
       const list = map.get(note.folderId) ?? [];
       list.push(note);
@@ -364,91 +466,18 @@ export function Sidebar({
     );
   };
 
-  const renderNoteRow = (note: NoteDoc, depth: number, keyPrefix = 'note') => {
-    const isActive = note.id === activeNoteId;
-    return (
-      <div
-        key={`${keyPrefix}-${note.id}`}
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData('text/vellum-note-id', note.id);
-          e.dataTransfer.effectAllowed = 'move';
-        }}
-        style={{ paddingLeft: `${12 + depth * 14}px` }}
-        className={`group flex items-center justify-between gap-1.5 pr-2 py-1.5 rounded-md text-xs transition-colors ${
-          isActive
-            ? 'bg-blue-50 text-blue-700 font-medium dark:bg-blue-950/50 dark:text-blue-300'
-            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => onSelectNote(note.id)}
-          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-        >
-          <FileText
-            className={`h-3.5 w-3.5 shrink-0 ${
-              isActive
-                ? 'text-blue-600 dark:text-blue-400'
-                : 'text-slate-400 dark:text-slate-500'
-            }`}
-          />
-          <span className="truncate">{note.title || 'Untitled Note'}</span>
-        </button>
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePinNote(note.id);
-            }}
-            title={note.pinned ? 'Unpin note' : 'Pin note'}
-            aria-label={note.pinned ? `Unpin ${note.title || 'Untitled Note'}` : `Pin ${note.title || 'Untitled Note'}`}
-            className={`p-1 rounded transition-opacity hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer ${
-              note.pinned
-                ? 'opacity-100 text-amber-500 dark:text-amber-400'
-                : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <Star className={`h-3 w-3 ${note.pinned ? 'fill-current' : ''}`} />
-          </button>
-          <div
-            className={`flex items-center gap-0.5 transition-opacity ${
-              isActive
-                ? 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100'
-                : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRequestSaveAsTemplate(note);
-              }}
-              title="Save as template"
-              aria-label={`Save ${note.title || 'Untitled Note'} as template`}
-              className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
-            >
-              <BookmarkPlus className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRequestDeleteNote(note);
-              }}
-              title="Delete note"
-              aria-label={`Delete ${note.title || 'Untitled Note'}`}
-              className="p-1 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const renderNoteRow = (note: NoteMeta, depth: number, keyPrefix = 'note') => (
+    <NoteRow
+      key={`${keyPrefix}-${note.id}`}
+      note={note}
+      depth={depth}
+      isActive={note.id === activeNoteId}
+      onSelectNote={onSelectNote}
+      onTogglePinNote={onTogglePinNote}
+      onRequestSaveAsTemplate={onRequestSaveAsTemplate}
+      onRequestDeleteNote={onRequestDeleteNote}
+    />
+  );
 
   const rootFolders = foldersByParent.get(null) ?? [];
   const rootNotes = notesByFolder.get(null) ?? [];

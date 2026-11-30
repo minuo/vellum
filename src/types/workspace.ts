@@ -17,6 +17,11 @@ export interface NoteDoc {
   createdAt: number;
 }
 
+export type NoteMeta = Pick<
+  NoteDoc,
+  'id' | 'title' | 'folderId' | 'tags' | 'pinned' | 'updatedAt' | 'createdAt'
+>;
+
 export type NoteSortMode = 'updated' | 'title' | 'created';
 
 export type ViewMode = 'edit' | 'split' | 'preview';

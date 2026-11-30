@@ -126,6 +126,7 @@ Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理
 - `highlight.js` 使用 `core` 构建并按需注册常用语言（bash、c/cpp/csharp、css、diff、dockerfile、go、ini、java、javascript、json、markdown、php、powershell、python、ruby、rust、scss、sql、typescript、xml、yaml）；新增语言时在 `src/utils/markdown.ts` 中注册。
 - 生产构建将 React、Markdown 相关依赖和图标库拆为独立 vendor chunk，便于浏览器长期缓存。
 - 全文搜索按笔记对象缓存小写文本，标签统计在标签或笔记集合未变化时直接复用，避免输入时重复扫描。
+- Sidebar 使用不含正文的 `NoteMeta`，并按元数据缓存对象；正文变化时只有当前笔记行需要重渲染。
 - 字体改为本地 WOFF2，生产构建不再发起任何 Google Fonts 请求；Service Worker 预缓存全部静态资源。
 
 ### 状态与持久化

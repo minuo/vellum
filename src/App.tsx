@@ -16,7 +16,8 @@ import { Sidebar } from './components/Sidebar';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { STORAGE_KEYS, useWorkspace } from './hooks/useWorkspace';
-import { Folder, NoteDoc } from './types/workspace';
+import { Folder, NoteDoc, NoteMeta } from './types/workspace';
+import { reuseNoteMetas } from './utils/noteMeta';
 import {
   extractVellumImageIds,
   getAllImageRecords,
@@ -104,7 +105,6 @@ export default function App() {
     tagCounts,
     selectedTag,
     setSelectedTag,
-    tagFilteredNotes,
     searchQuery,
     setSearchQuery,
     searchResults,
@@ -127,6 +127,11 @@ export default function App() {
   const focusTimer = useFocusTimer();
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const notesRef = useRef(notes);
+
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const splitEditorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const splitPreviewScrollRef = useRef<HTMLDivElement | null>(null);
@@ -282,9 +287,22 @@ export default function App() {
     );
   }, [notes.length, showToast]);
 
+  const noteMetaCacheRef = useRef(new Map<string, NoteMeta>());
+  const noteMetas = useMemo(
+    () => reuseNoteMetas(notes, noteMetaCacheRef.current),
+    [notes]
+  );
+  const tagFilteredNoteMetas = useMemo(
+    () =>
+      selectedTag
+        ? noteMetas.filter((meta) => meta.tags.includes(selectedTag))
+        : noteMetas,
+    [noteMetas, selectedTag]
+  );
+
   // Keep typing responsive: the sidebar can lag one frame behind the editor.
-  const deferredNotes = useDeferredValue(notes);
-  const deferredTagFilteredNotes = useDeferredValue(tagFilteredNotes);
+  const deferredNoteMetas = useDeferredValue(noteMetas);
+  const deferredTagFilteredNoteMetas = useDeferredValue(tagFilteredNoteMetas);
 
   const activeFolderPath = useMemo(() => {
     if (!activeNote) return 'Workspace';
@@ -474,8 +492,8 @@ export default function App() {
   );
 
   const handleDeleteNoteWithUndo = useCallback(
-    (note: NoteDoc) => {
-      const deleted = deleteNote(note.id);
+    (noteId: string) => {
+      const deleted = deleteNote(noteId);
       if (!deleted) return;
       showToast(`Deleted "${deleted.title || 'Untitled Note'}"`, {
         label: 'Undo',
@@ -487,6 +505,10 @@ export default function App() {
     },
     [deleteNote, restoreNote, showToast]
   );
+
+  const handleRequestSaveAsTemplate = useCallback((noteId: string) => {
+    setNoteToSaveAsTemplate(notesRef.current.find((note) => note.id === noteId) ?? null);
+  }, []);
 
   const handleMoveFolder = useCallback(
     (folderId: string, targetParentId: string | null) => {
@@ -651,12 +673,12 @@ export default function App() {
           <div className="hidden lg:block h-full shrink-0">
             <Sidebar
               folders={folders}
-              notes={deferredNotes}
+              notes={deferredNoteMetas}
               activeNoteId={activeNoteId}
               expandedFolderIds={expandedFolderIds}
               tagCounts={tagCounts}
               selectedTag={selectedTag}
-              tagFilteredNotes={deferredTagFilteredNotes}
+              tagFilteredNotes={deferredTagFilteredNoteMetas}
               searchQuery={searchQuery}
               searchResults={searchResults}
               searchInputRef={searchInputRef}
@@ -672,7 +694,7 @@ export default function App() {
               onSelectTag={setSelectedTag}
               onSearchChange={setSearchQuery}
               onOpenTemplates={() => setTemplatesModalOpen(true)}
-              onRequestSaveAsTemplate={(note) => setNoteToSaveAsTemplate(note)}
+              onRequestSaveAsTemplate={handleRequestSaveAsTemplate}
               onOpenDataModal={() => setDataModalOpen(true)}
               onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
               sortMode={sortMode}
@@ -691,12 +713,12 @@ export default function App() {
             <div className="h-full shadow-xl">
               <Sidebar
                 folders={folders}
-                notes={deferredNotes}
+                notes={deferredNoteMetas}
                 activeNoteId={activeNoteId}
                 expandedFolderIds={expandedFolderIds}
                 tagCounts={tagCounts}
                 selectedTag={selectedTag}
-                tagFilteredNotes={deferredTagFilteredNotes}
+                tagFilteredNotes={deferredTagFilteredNoteMetas}
                 searchQuery={searchQuery}
                 searchResults={searchResults}
                 searchInputRef={searchInputRef}
@@ -721,9 +743,9 @@ export default function App() {
                   setSidebarOpen(false);
                   setTemplatesModalOpen(true);
                 }}
-                onRequestSaveAsTemplate={(note) => {
+                onRequestSaveAsTemplate={(noteId) => {
                   setSidebarOpen(false);
-                  setNoteToSaveAsTemplate(note);
+                  handleRequestSaveAsTemplate(noteId);
                 }}
                 onOpenDataModal={() => {
                   setSidebarOpen(false);
@@ -1061,7 +1083,7 @@ export default function App() {
         }}
         onDeleteCurrentNote={() => {
           if (activeNote) {
-            handleDeleteNoteWithUndo(activeNote);
+            handleDeleteNoteWithUndo(activeNote.id);
           }
         }}
         onGoBack={goBack}
