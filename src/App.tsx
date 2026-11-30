@@ -564,7 +564,8 @@ export default function App() {
           className="shrink-0 px-3 sm:px-4 py-2 border-b border-amber-300/80 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
         >
           <span>
-            Workspace data was changed in another tab. Reload to load the latest version.
+            Workspace data was changed in another tab. Reload to load the latest version;
+            unsaved changes in this tab will be lost.
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button

@@ -215,13 +215,16 @@ function highlightSearchQueryInDom(doc: Document, searchQuery?: string): void {
   if (tokens.length === 0) return;
 
   const regex = new RegExp(`(${tokens.join('|')})`, 'gi');
+  // Use a separate non-global regex for detection: testing a global regex advances
+  // lastIndex, which would skip matches in later text nodes.
+  const detectionRegex = new RegExp(`(${tokens.join('|')})`, 'i');
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   const textNodes: Text[] = [];
   let current = walker.nextNode();
   while (current) {
     const parent = current.parentElement;
     if (parent && !parent.closest('pre, code, script, style, a')) {
-      if (current.nodeValue && regex.test(current.nodeValue)) {
+      if (current.nodeValue && detectionRegex.test(current.nodeValue)) {
         textNodes.push(current as Text);
       }
     }

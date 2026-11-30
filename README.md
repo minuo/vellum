@@ -27,6 +27,7 @@ Vellum 是一个**本地优先（local-first）** 的 Markdown 笔记与文档�
 | 样式 | Tailwind CSS 4 |
 | Markdown | marked + DOMPurify + highlight.js |
 | 图标 | lucide-react |
+| 测试 | Vitest + jsdom |
 | 存储 | localStorage（文本）+ IndexedDB（图片） |
 
 ## 快速开始
@@ -48,6 +49,7 @@ npm run dev
 | `npm run build` | 输出生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建 |
 | `npm run lint` | TypeScript 类型检查（`tsc --noEmit`） |
+| `npm run test` | 运行 Vitest 单元测试 |
 | `npm run clean` | 删除 `dist/` 构建产物 |
 
 生产构建是纯静态站点，可直接部署到任意静态托管服务，不需要服务端。
@@ -120,9 +122,10 @@ Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理
 
 ## 开发说明
 
-- 暂无自动化测试；提交前请运行：
+- 单元测试使用 Vitest + jsdom，覆盖任务勾选、Wiki 链接解析、搜索高亮和备份校验；提交前请运行：
 
 ```bash
+npm run test
 npm run lint
 npm run build
 ```

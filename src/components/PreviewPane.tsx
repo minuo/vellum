@@ -10,6 +10,11 @@ import { getCachedImageRecord, getImageMap } from '../utils/imageStore';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { TableOfContents } from './TableOfContents';
 
+interface WikiLinkCacheEntry {
+  updatedAt: number;
+  links: string[];
+}
+
 interface PreviewPaneProps {
   note: NoteDoc;
   allNotes: NoteDoc[];
@@ -105,12 +110,32 @@ export function PreviewPane({
     };
   }, [renderedHtml]);
 
+  const wikiLinkCacheRef = useRef(new Map<string, WikiLinkCacheEntry>());
+
   const backlinks = useMemo(() => {
     const currentTitle = note.title.trim().toLowerCase();
     if (!currentTitle) return [];
+
+    const cache = wikiLinkCacheRef.current;
+    const liveNoteIds = new Set(allNotes.map((candidate) => candidate.id));
+    for (const cachedId of cache.keys()) {
+      if (!liveNoteIds.has(cachedId)) {
+        cache.delete(cachedId);
+      }
+    }
+
     return allNotes.filter((candidate) => {
       if (candidate.id === note.id) return false;
-      const links = extractWikiLinks(candidate.content);
+
+      const cached = cache.get(candidate.id);
+      let links: string[];
+      if (cached && cached.updatedAt === candidate.updatedAt) {
+        links = cached.links;
+      } else {
+        links = extractWikiLinks(candidate.content);
+        cache.set(candidate.id, { updatedAt: candidate.updatedAt, links });
+      }
+
       return links.some((target) => target.toLowerCase() === currentTitle);
     });
   }, [allNotes, note.id, note.title]);
