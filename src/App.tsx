@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Coffee, FilePlus2, GripVertical, Timer, X } from 'lucide-react';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EditorPane } from './components/EditorPane';
@@ -272,6 +281,10 @@ export default function App() {
       }
     );
   }, [notes.length, showToast]);
+
+  // Keep typing responsive: the sidebar can lag one frame behind the editor.
+  const deferredNotes = useDeferredValue(notes);
+  const deferredTagFilteredNotes = useDeferredValue(tagFilteredNotes);
 
   const activeFolderPath = useMemo(() => {
     if (!activeNote) return 'Workspace';
@@ -638,12 +651,12 @@ export default function App() {
           <div className="hidden lg:block h-full shrink-0">
             <Sidebar
               folders={folders}
-              notes={notes}
+              notes={deferredNotes}
               activeNoteId={activeNoteId}
               expandedFolderIds={expandedFolderIds}
               tagCounts={tagCounts}
               selectedTag={selectedTag}
-              tagFilteredNotes={tagFilteredNotes}
+              tagFilteredNotes={deferredTagFilteredNotes}
               searchQuery={searchQuery}
               searchResults={searchResults}
               searchInputRef={searchInputRef}
@@ -678,12 +691,12 @@ export default function App() {
             <div className="h-full shadow-xl">
               <Sidebar
                 folders={folders}
-                notes={notes}
+                notes={deferredNotes}
                 activeNoteId={activeNoteId}
                 expandedFolderIds={expandedFolderIds}
                 tagCounts={tagCounts}
                 selectedTag={selectedTag}
-                tagFilteredNotes={tagFilteredNotes}
+                tagFilteredNotes={deferredTagFilteredNotes}
                 searchQuery={searchQuery}
                 searchResults={searchResults}
                 searchInputRef={searchInputRef}
