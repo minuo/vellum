@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SEED_FOLDERS, SEED_NOTES, SEED_TEMPLATES } from '../data/seedWorkspace';
 import { useDebouncedValue } from './useDebouncedValue';
 import {
+  DeletedFolderSnapshot,
   Folder,
   NoteDoc,
   NoteSortMode,
@@ -13,7 +14,7 @@ import {
 } from '../types/workspace';
 import { parseImportedMarkdownFile, searchNotes } from '../utils/markdown';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   FOLDERS: 'vellum_folders_v1',
   NOTES: 'vellum_notes_v1',
   TEMPLATES: 'vellum_templates_v1',
@@ -533,18 +534,66 @@ export function useWorkspace() {
   );
 
   const deleteFolder = useCallback(
-    (folderId: string) => {
+    (folderId: string): DeletedFolderSnapshot => {
       const idsToDelete = new Set(getDescendantFolderIds(folderId));
-      setFolders((prev) => prev.filter((f) => !idsToDelete.has(f.id)));
-      setNotes((prev) => {
-        const remaining = prev.filter((n) => !n.folderId || !idsToDelete.has(n.folderId));
-        if (activeNoteId && !remaining.some((n) => n.id === activeNoteId)) {
-          setActiveNoteId(remaining[0]?.id ?? null);
-        }
-        return remaining;
-      });
+      const removedFolders = folders.filter((folder) => idsToDelete.has(folder.id));
+      const removedNotes = notes.filter(
+        (note) => note.folderId && idsToDelete.has(note.folderId)
+      );
+
+      setFolders((prev) => prev.filter((folder) => !idsToDelete.has(folder.id)));
+      setNotes((prev) =>
+        prev.filter((note) => !note.folderId || !idsToDelete.has(note.folderId))
+      );
+      setExpandedFolderIds((prev) => prev.filter((id) => !idsToDelete.has(id)));
+
+      if (activeNoteId && removedNotes.some((note) => note.id === activeNoteId)) {
+        const remaining = notes.filter(
+          (note) => !note.folderId || !idsToDelete.has(note.folderId)
+        );
+        navigateToNote(remaining[0]?.id ?? null);
+      }
+
+      return { folders: removedFolders, notes: removedNotes };
     },
-    [getDescendantFolderIds, activeNoteId]
+    [folders, notes, getDescendantFolderIds, activeNoteId, navigateToNote]
+  );
+
+  const restoreDeletedFolder = useCallback(
+    (snapshot: DeletedFolderSnapshot) => {
+      if (snapshot.folders.length === 0 && snapshot.notes.length === 0) return;
+
+      setFolders((prev) => {
+        const existing = new Set(prev.map((folder) => folder.id));
+        const restored = snapshot.folders.filter((folder) => !existing.has(folder.id));
+        if (restored.length === 0) return prev;
+
+        const validIds = new Set([...prev.map((folder) => folder.id), ...restored.map((folder) => folder.id)]);
+        const safeRestored = restored.map((folder) =>
+          folder.parentId && !validIds.has(folder.parentId) ? { ...folder, parentId: null } : folder
+        );
+        return [...prev, ...safeRestored];
+      });
+
+      setNotes((prev) => {
+        const existing = new Set(prev.map((note) => note.id));
+        const restored = snapshot.notes.filter((note) => !existing.has(note.id));
+        return restored.length > 0 ? [...restored, ...prev] : prev;
+      });
+
+      setExpandedFolderIds((prev) => {
+        const next = new Set(prev);
+        for (const folder of snapshot.folders) {
+          next.add(folder.id);
+        }
+        return Array.from(next);
+      });
+
+      if (snapshot.notes.length > 0) {
+        navigateToNote(snapshot.notes[0].id);
+      }
+    },
+    [navigateToNote]
   );
 
   const createNote = useCallback(
@@ -791,6 +840,7 @@ export function useWorkspace() {
     renameFolder,
     moveFolder,
     deleteFolder,
+    restoreDeletedFolder,
     getDescendantFolderIds,
     createNote,
     updateNote,

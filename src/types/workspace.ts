@@ -63,6 +63,11 @@ export interface StoredImageRecord {
   createdAt: number;
 }
 
+export interface DeletedFolderSnapshot {
+  folders: Folder[];
+  notes: NoteDoc[];
+}
+
 export interface WorkspaceBackup {
   version: 1;
   exportedAt: number;

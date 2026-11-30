@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import { Folder, WorkspaceBackup } from '../types/workspace';
 import { getFolderPath, parseWorkspaceBackup } from '../utils/markdown';
+import {
+  formatBytes,
+  getStorageInfo,
+  requestPersistentStorage,
+  type StorageInfo,
+} from '../utils/storageInfo';
 
 interface DataPortabilityModalProps {
   open: boolean;
@@ -45,6 +51,8 @@ export function DataPortabilityModal({
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<WorkspaceBackup | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  const [isRequestingPersist, setIsRequestingPersist] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -54,6 +62,17 @@ export function DataPortabilityModal({
       setIsDraggingFiles(false);
     }
   }, [open, defaultFolderId]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void getStorageInfo().then((info) => {
+      if (!cancelled) setStorageInfo(info);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +91,18 @@ export function DataPortabilityModal({
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [folders]);
+
+  const localStorageLimitBytes = 5 * 1024 * 1024;
+  const usagePercent = storageInfo
+    ? Math.min(100, Math.round((storageInfo.localStorageBytes / localStorageLimitBytes) * 100))
+    : 0;
+
+  const handleRequestPersist = async () => {
+    setIsRequestingPersist(true);
+    await requestPersistentStorage();
+    setStorageInfo(await getStorageInfo());
+    setIsRequestingPersist(false);
+  };
 
   if (!open) return null;
 
@@ -273,6 +304,53 @@ export function DataPortabilityModal({
                 </button>
               </div>
             </div>
+
+            {storageInfo?.supported && (
+              <div className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#FAFAFA] dark:bg-[#0D1117] px-3.5 py-3">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    Workspace data (localStorage)
+                  </span>
+                  <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                    {formatBytes(storageInfo.localStorageBytes)}
+                    <span className="text-slate-400 dark:text-slate-500"> / ~5 MB</span>
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    style={{ width: `${usagePercent}%` }}
+                    className={`h-full transition-all duration-200 ${
+                      usagePercent >= 85
+                        ? 'bg-red-500'
+                        : usagePercent >= 60
+                          ? 'bg-amber-500'
+                          : 'bg-blue-600'
+                    }`}
+                  />
+                </div>
+                <div className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Browser origin usage: {formatBytes(storageInfo.usageBytes)} /{' '}
+                  {formatBytes(storageInfo.quotaBytes)}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>
+                    {storageInfo.persisted
+                      ? 'Persistent storage granted; the browser will not clear data automatically.'
+                      : 'The browser may clear local data when space runs low.'}
+                  </span>
+                  {!storageInfo.persisted && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequestPersist()}
+                      disabled={isRequestingPersist}
+                      className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {isRequestingPersist ? 'Requesting...' : 'Request persistent storage'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {pendingBackup && (
               <div className="mt-3 rounded-lg border border-amber-300/70 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 p-3.5 flex flex-wrap items-center justify-between gap-3">

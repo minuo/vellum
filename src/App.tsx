@@ -9,7 +9,7 @@ import { Sidebar } from './components/Sidebar';
 import { SaveTemplateModal, TemplatesModal } from './components/TemplateModals';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { useFocusTimer } from './hooks/useFocusTimer';
-import { useWorkspace } from './hooks/useWorkspace';
+import { STORAGE_KEYS, useWorkspace } from './hooks/useWorkspace';
 import { Folder, NoteDoc } from './types/workspace';
 import {
   extractVellumImageIds,
@@ -56,6 +56,7 @@ export default function App() {
     renameFolder,
     moveFolder,
     deleteFolder,
+    restoreDeletedFolder,
     getDescendantFolderIds,
     createNote,
     updateNote,
@@ -160,6 +161,24 @@ export default function App() {
   const [noteToSaveAsTemplate, setNoteToSaveAsTemplate] = useState<NoteDoc | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Warn when another tab writes workspace data, so the last writer cannot silently win.
+  const [externalUpdateDetected, setExternalUpdateDetected] = useState(false);
+  useEffect(() => {
+    const watchedKeys = new Set<string>([
+      STORAGE_KEYS.NOTES,
+      STORAGE_KEYS.FOLDERS,
+      STORAGE_KEYS.TEMPLATES,
+    ]);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage) return;
+      if (event.key && watchedKeys.has(event.key) && event.newValue !== event.oldValue) {
+        setExternalUpdateDetected(true);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   // Reclaim unreferenced images left behind by previous sessions. A grace period
   // protects recent uploads and in-memory undo history.
@@ -420,8 +439,14 @@ export default function App() {
   const handleConfirmAction = () => {
     if (!pendingConfirm) return;
     if (pendingConfirm.type === 'delete-folder') {
-      deleteFolder(pendingConfirm.folder.id);
-      showToast(`Folder "${pendingConfirm.folder.name}" deleted`);
+      const snapshot = deleteFolder(pendingConfirm.folder.id);
+      showToast(`Folder "${pendingConfirm.folder.name}" deleted`, {
+        label: 'Undo',
+        onAction: () => {
+          restoreDeletedFolder(snapshot);
+          showToast(`Restored folder "${pendingConfirm.folder.name}"`);
+        },
+      });
     } else if (pendingConfirm.type === 'reset-workspace') {
       resetToSampleWorkspace();
       showToast('Sample documentation restored');
@@ -460,7 +485,7 @@ export default function App() {
       return {
         open: true,
         title: 'Delete folder',
-        description: `Delete "${pendingConfirm.folder.name}"${contentsText}? This cannot be undone.`,
+        description: `Delete "${pendingConfirm.folder.name}"${contentsText}? You can undo this right after.`,
         confirmLabel: 'Delete Folder',
         destructive: true,
       };
@@ -511,6 +536,33 @@ export default function App() {
           onSelectPreset: focusTimer.selectPreset,
         }}
       />
+
+      {externalUpdateDetected && (
+        <div
+          role="status"
+          className="shrink-0 px-3 sm:px-4 py-2 border-b border-amber-300/80 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            Workspace data was changed in another tab. Reload to load the latest version.
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-2.5 py-1 rounded-md bg-amber-600 text-white font-medium hover:bg-amber-700 transition-colors cursor-pointer"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={() => setExternalUpdateDetected(false)}
+              className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         {/* Desktop Sidebar */}
