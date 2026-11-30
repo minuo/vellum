@@ -79,6 +79,20 @@ npm run dev
 - `site.webmanifest` 与 `icons/` 提供安装信息；支持安装为独立窗口应用。
 - 字体已本地化到 `public/fonts/`，不再请求 Google Fonts；许可证见同目录 `OFL-*.txt`。
 
+## 部署到 GitHub Pages
+
+1. 在仓库 `Settings → Pages` 中将 Source 设为 **GitHub Actions**。
+2. 推送到 `main` 会触发 `.github/workflows/deploy.yml`：安装依赖、运行 `npm run verify`、上传 `dist/` 并发布。
+3. 工作流会自动将 `VITE_BASE_PATH` 设为 `/<仓库名>/`，适配 `https://<用户>.github.io/<仓库名>/` 子路径；本地开发与根路径部署仍使用 `/`。
+4. 若绑定自定义域名并部署在根路径，请把工作流中的 `VITE_BASE_PATH` 改为 `/`。
+5. Manifest、字体、图标与 Service Worker 均按 base 路径生成，切换域名或路径后浏览器会视为新的站点存储。
+
+本地可用以下命令模拟项目页构建：
+
+```bash
+VITE_BASE_PATH=/vellum/ npm run build
+```
+
 ## 快捷键
 
 | 快捷键 | 作用 |

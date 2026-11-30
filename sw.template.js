@@ -1,4 +1,5 @@
 const CACHE_NAME = 'vellum-__CACHE_VERSION__';
+const BASE_URL = __BASE_URL__;
 const PRECACHE = __PRECACHE__;
 
 self.addEventListener('install', (event) => {
@@ -34,7 +35,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html'))
+      fetch(request).catch(() => caches.match(`${BASE_URL}index.html`))
     );
     return;
   }
