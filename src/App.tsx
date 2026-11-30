@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Coffee, FilePlus2, GripVertical, Timer, X } from 'lucide-react';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { DataPortabilityModal } from './components/DataPortabilityModal';
 import { EditorPane } from './components/EditorPane';
 import { PreviewPane } from './components/PreviewPane';
-import { QuickSwitcherModal } from './components/QuickSwitcherModal';
 import { Sidebar } from './components/Sidebar';
-import { SaveTemplateModal, TemplatesModal } from './components/TemplateModals';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { STORAGE_KEYS, useWorkspace } from './hooks/useWorkspace';
@@ -24,6 +21,30 @@ import {
   slugifyFilename,
   triggerFileDownload,
 } from './utils/markdown';
+
+const QuickSwitcherModal = lazy(() =>
+  import('./components/QuickSwitcherModal').then((module) => ({
+    default: module.QuickSwitcherModal,
+  }))
+);
+
+const TemplatesModal = lazy(() =>
+  import('./components/TemplateModals').then((module) => ({
+    default: module.TemplatesModal,
+  }))
+);
+
+const SaveTemplateModal = lazy(() =>
+  import('./components/TemplateModals').then((module) => ({
+    default: module.SaveTemplateModal,
+  }))
+);
+
+const DataPortabilityModal = lazy(() =>
+  import('./components/DataPortabilityModal').then((module) => ({
+    default: module.DataPortabilityModal,
+  }))
+);
 
 type PendingConfirm =
   | { type: 'delete-folder'; folder: Folder; noteCount: number; subfolderCount: number }
@@ -800,18 +821,24 @@ export default function App() {
       />
 
       {/* Save Note as Template Modal */}
-      <SaveTemplateModal
-        note={noteToSaveAsTemplate}
+      {noteToSaveAsTemplate && (
+        <Suspense fallback={null}>
+          <SaveTemplateModal
+            note={noteToSaveAsTemplate}
         onSave={(note, templateName) => {
           const created = saveNoteAsTemplate(note, templateName);
           showToast(`Saved template "${created.name}"`);
         }}
-        onClose={() => setNoteToSaveAsTemplate(null)}
-      />
+            onClose={() => setNoteToSaveAsTemplate(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Create Note from Template Modal */}
-      <TemplatesModal
-        open={templatesModalOpen}
+      {templatesModalOpen && (
+        <Suspense fallback={null}>
+          <TemplatesModal
+            open={templatesModalOpen}
         templates={templates}
         folders={folders}
         defaultFolderId={activeNote?.folderId ?? null}
@@ -825,12 +852,16 @@ export default function App() {
           deleteTemplate(templateId);
           showToast('Template deleted');
         }}
-        onClose={() => setTemplatesModalOpen(false)}
-      />
+            onClose={() => setTemplatesModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Import Markdown & Workspace Backup Modal */}
-      <DataPortabilityModal
-        open={dataModalOpen}
+      {dataModalOpen && (
+        <Suspense fallback={null}>
+          <DataPortabilityModal
+            open={dataModalOpen}
         folders={folders}
         defaultFolderId={activeNote?.folderId ?? null}
         counts={{
@@ -850,8 +881,10 @@ export default function App() {
           })();
         }}
         onRequestResetWorkspace={() => setPendingConfirm({ type: 'reset-workspace' })}
-        onClose={() => setDataModalOpen(false)}
-      />
+            onClose={() => setDataModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Pomodoro Session Complete Alert */}
       {focusTimer.completedAlertPhase && (
@@ -928,8 +961,10 @@ export default function App() {
       )}
 
       {/* Command Palette Modal (Cmd/Ctrl + K) */}
-      <QuickSwitcherModal
-        open={quickSwitcherOpen}
+      {quickSwitcherOpen && (
+        <Suspense fallback={null}>
+          <QuickSwitcherModal
+            open={quickSwitcherOpen}
         notes={notes}
         folders={folders}
         activeNote={activeNote}
@@ -979,8 +1014,10 @@ export default function App() {
         onToggleTimerRunPause={focusTimer.toggleRunPause}
         onResetTimer={() => focusTimer.resetTimer(false)}
         timerIsRunning={focusTimer.isRunning}
-        onClose={() => setQuickSwitcherOpen(false)}
-      />
+            onClose={() => setQuickSwitcherOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Quiet Toast Notification with Optional Undo Action */}
       {toast && (

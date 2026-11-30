@@ -106,6 +106,12 @@ src/
 
 Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理（目录 ID、任务索引、代码块工具栏、Wiki 链接、图片占位、搜索高亮）。所有用户内容在进入 DOM 前都会经过净化。
 
+### 构建与性能
+
+- 命令面板、模板弹窗、导入/备份弹窗通过 `React.lazy` 按需加载，首屏只包含编辑器、预览和必要依赖。
+- `highlight.js` 使用 `core` 构建并按需注册常用语言（bash、c/cpp/csharp、css、diff、dockerfile、go、ini、java、javascript、json、markdown、php、powershell、python、ruby、rust、scss、sql、typescript、xml、yaml）；新增语言时在 `src/utils/markdown.ts` 中注册。
+- 生产构建将 React、Markdown 相关依赖和图标库拆为独立 vendor chunk，便于浏览器长期缓存。
+
 ### 状态与持久化
 
 - `useWorkspace` 是唯一的状态源，负责笔记、文件夹、模板、搜索、视图模式等。
