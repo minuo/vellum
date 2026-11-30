@@ -52,6 +52,7 @@ npm run dev
 | `npm run preview` | 本地预览生产构建 |
 | `npm run lint` | TypeScript 类型检查（`tsc --noEmit`） |
 | `npm run test` | 运行 Vitest 单元测试 |
+| `npm run verify` | 依次运行测试、类型检查与生产构建 |
 | `npm run clean` | 删除 `dist/` 构建产物 |
 
 生产构建是纯静态站点，可直接部署到任意静态托管服务，不需要服务端。
@@ -138,10 +139,10 @@ Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理
 - 单元测试使用 Vitest + jsdom，覆盖任务勾选、Wiki 链接解析、搜索高亮和备份校验；提交前请运行：
 
 ```bash
-npm run test
-npm run lint
-npm run build
+npm run verify
 ```
+
+- GitHub Actions 在向 `main` 推送或发起 Pull Request 时，会执行 `npm ci` 与 `npm run verify`。
 
 - 新增 Markdown 相关能力时，优先在 `src/utils/markdown.ts` 的渲染管线中实现，并确保经过 DOMPurify 净化。
 - 新增持久化字段时，同步更新 `src/types/workspace.ts`、`useWorkspace` 的清洗逻辑与备份校验。
