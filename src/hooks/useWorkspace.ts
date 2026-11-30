@@ -8,17 +8,22 @@ import {
   NoteSortMode,
   NoteTemplate,
   SaveStatus,
+  SearchMatch,
   ThemeMode,
   ViewMode,
   WorkspaceBackup,
 } from '../types/workspace';
 import { parseImportedMarkdownFile, searchNotes } from '../utils/markdown';
 
+const EMPTY_SEARCH_RESULTS: SearchMatch[] = [];
+
 export const STORAGE_KEYS = {
   FOLDERS: 'vellum_folders_v1',
   NOTES: 'vellum_notes_v1',
   TEMPLATES: 'vellum_templates_v1',
   ACTIVE_NOTE: 'vellum_active_note_v1',
+  LAST_BACKUP: 'vellum_last_backup_v1',
+  FIRST_SEEN: 'vellum_first_seen_v1',
   EXPANDED_FOLDERS: 'vellum_expanded_folders_v1',
   VIEW_MODE: 'vellum_view_mode_v1',
   THEME: 'vellum_theme_v1',
@@ -368,17 +373,38 @@ export function useWorkspace() {
     return notes.find((n) => n.id === activeNoteId) ?? notes[0];
   }, [notes, activeNoteId]);
 
-  // Collect all tags with document counts
+  // Collect all tags with document counts. Content edits keep the same tag arrays,
+  // so reuse the previous result instead of rebuilding it on every keystroke.
+  const tagCountsCacheRef = useRef<{
+    entries: { id: string; tags: string[] }[];
+    value: { tag: string; count: number }[];
+  }>({ entries: [], value: [] });
+
   const tagCounts = useMemo(() => {
+    const previous = tagCountsCacheRef.current;
+    const canReuse =
+      previous.entries.length === notes.length &&
+      notes.every((note, index) => {
+        const entry = previous.entries[index];
+        return entry && entry.id === note.id && entry.tags === note.tags;
+      });
+    if (canReuse) return previous.value;
+
     const counts = new Map<string, number>();
     for (const note of notes) {
       for (const tag of note.tags) {
         counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
     }
-    return Array.from(counts.entries())
+    const value = Array.from(counts.entries())
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+
+    tagCountsCacheRef.current = {
+      entries: notes.map((note) => ({ id: note.id, tags: note.tags })),
+      value,
+    };
+    return value;
   }, [notes]);
 
   // Filtered notes by tag (used when selectedTag is active)
@@ -392,7 +418,7 @@ export function useWorkspace() {
 
   // Instant full-text search matches (respects selectedTag if one is active, or searches all)
   const searchResults = useMemo(() => {
-    if (!debouncedSearchQuery.trim()) return [];
+    if (!debouncedSearchQuery.trim()) return EMPTY_SEARCH_RESULTS;
     const pool = selectedTag ? tagFilteredNotes : notes;
     return searchNotes(pool, folders, debouncedSearchQuery);
   }, [debouncedSearchQuery, selectedTag, tagFilteredNotes, notes, folders]);

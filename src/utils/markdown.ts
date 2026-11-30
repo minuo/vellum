@@ -493,6 +493,27 @@ export function getFolderPath(folderId: string | null, folders: Folder[]): strin
 /**
  * Performs instant full-text search across note titles, tags, and markdown body.
  */
+interface SearchTextCacheEntry {
+  titleLower: string;
+  contentLower: string;
+  tagsLower: string[];
+}
+
+const searchTextCache = new WeakMap<NoteDoc, SearchTextCacheEntry>();
+
+function getSearchText(note: NoteDoc): SearchTextCacheEntry {
+  const cached = searchTextCache.get(note);
+  if (cached) return cached;
+
+  const entry: SearchTextCacheEntry = {
+    titleLower: note.title.toLowerCase(),
+    contentLower: note.content.toLowerCase(),
+    tagsLower: note.tags.map((tag) => tag.toLowerCase()),
+  };
+  searchTextCache.set(note, entry);
+  return entry;
+}
+
 export function searchNotes(notes: NoteDoc[], folders: Folder[], query: string): SearchMatch[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return [];
@@ -501,9 +522,7 @@ export function searchNotes(notes: NoteDoc[], folders: Folder[], query: string):
   const results: SearchMatch[] = [];
 
   for (const note of notes) {
-    const titleLower = note.title.toLowerCase();
-    const contentLower = note.content.toLowerCase();
-    const tagsLower = note.tags.map((t) => t.toLowerCase());
+    const { titleLower, contentLower, tagsLower } = getSearchText(note);
 
     const matchesAllTokens = tokens.every(
       (token) =>

@@ -216,6 +216,8 @@ export default function App() {
     void pruneOrphanedImageRecords(referencedIds);
   }, []);
 
+  const backupReminderShownRef = useRef(false);
+
   const showToast = useCallback(
     (message: string, action?: { label: string; onAction: () => void }) => {
       setToast({
@@ -235,6 +237,41 @@ export default function App() {
     },
     []
   );
+
+  // Remind once per session when the workspace has never been backed up or is stale.
+  useEffect(() => {
+    if (backupReminderShownRef.current || notes.length === 0) return;
+    backupReminderShownRef.current = true;
+
+    let lastBackup = 0;
+    let firstSeen = Date.now();
+    try {
+      lastBackup = Number(localStorage.getItem(STORAGE_KEYS.LAST_BACKUP) ?? 0) || 0;
+      firstSeen = Number(localStorage.getItem(STORAGE_KEYS.FIRST_SEEN) ?? 0) || Date.now();
+      if (!localStorage.getItem(STORAGE_KEYS.FIRST_SEEN)) {
+        localStorage.setItem(STORAGE_KEYS.FIRST_SEEN, String(firstSeen));
+      }
+    } catch {
+      lastBackup = 0;
+    }
+
+    const oneWeek = 7 * 24 * 60 * 60 * 1000;
+    const isStale =
+      lastBackup > 0
+        ? Date.now() - lastBackup >= oneWeek
+        : Date.now() - firstSeen >= oneWeek;
+    if (!isStale) return;
+
+    showToast(
+      lastBackup > 0
+        ? 'It has been over a week since your last workspace backup.'
+        : 'Back up your workspace to keep your notes safe.',
+      {
+        label: 'Backup',
+        onAction: () => setDataModalOpen(true),
+      }
+    );
+  }, [notes.length, showToast]);
 
   const activeFolderPath = useMemo(() => {
     if (!activeNote) return 'Workspace';
@@ -400,6 +437,11 @@ export default function App() {
       JSON.stringify(fullBackup, null, 2),
       'application/json;charset=utf-8'
     );
+    try {
+      localStorage.setItem(STORAGE_KEYS.LAST_BACKUP, String(Date.now()));
+    } catch {
+      // Backup still downloaded successfully even if the timestamp cannot be stored
+    }
     showToast(`Downloaded ${filename}`);
   }, [exportWorkspaceBackup, notes, templates, showToast]);
 
@@ -586,7 +628,11 @@ export default function App() {
         </div>
       )}
 
-      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+      <div
+        className="relative flex-1 min-h-0 flex overflow-hidden focus:outline-none"
+        tabIndex={-1}
+        data-dialog-focus-fallback
+      >
         {/* Desktop Sidebar */}
         {showSidebar && (
           <div className="hidden lg:block h-full shrink-0">

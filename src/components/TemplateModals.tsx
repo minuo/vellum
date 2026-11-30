@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Folder as FolderIcon, LayoutTemplate, Plus, Trash2, X } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Folder, NoteDoc, NoteTemplate } from '../types/workspace';
 import { getFolderPath } from '../utils/markdown';
 
@@ -11,6 +12,7 @@ interface SaveTemplateModalProps {
 
 export function SaveTemplateModal({ note, onSave, onClose }: SaveTemplateModalProps) {
   const [name, setName] = useState('');
+  const dialogRef = useDialogFocus<HTMLFormElement>(Boolean(note));
 
   useEffect(() => {
     if (note) {
@@ -46,6 +48,7 @@ export function SaveTemplateModal({ note, onSave, onClose }: SaveTemplateModalPr
       onClick={onClose}
     >
       <form
+        ref={dialogRef}
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161B22] p-6 shadow-xl"
@@ -166,6 +169,8 @@ export function TemplatesModal({
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [folders]);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(open);
+
   if (!open) return null;
 
   return (
@@ -177,6 +182,7 @@ export function TemplatesModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161B22] shadow-xl overflow-hidden"
       >

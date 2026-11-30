@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import type { NoteDoc } from '../types/workspace';
 import {
   extractWikiLinks,
   parseWorkspaceBackup,
   renderMarkdownWithToc,
+  searchNotes,
   toggleMarkdownTaskAtIndex,
 } from './markdown';
+
+function makeNote(patch: Partial<NoteDoc> & Pick<NoteDoc, 'id'>): NoteDoc {
+  return {
+    id: patch.id,
+    title: patch.title ?? 'Untitled',
+    content: patch.content ?? '',
+    folderId: patch.folderId ?? null,
+    tags: patch.tags ?? [],
+    pinned: patch.pinned ?? false,
+    targetWordCount: patch.targetWordCount ?? null,
+    createdAt: patch.createdAt ?? 1,
+    updatedAt: patch.updatedAt ?? 1,
+  };
+}
 
 describe('toggleMarkdownTaskAtIndex', () => {
   it('ignores task-like lines inside fenced code blocks', () => {
@@ -56,6 +72,29 @@ describe('renderMarkdownWithToc', () => {
 
     const highlights = html.match(/vellum-search-highlight/g) ?? [];
     expect(highlights).toHaveLength(2);
+  });
+});
+
+describe('searchNotes', () => {
+  it('prioritizes title matches and returns content snippets', () => {
+    const notes = [
+      makeNote({ id: 'body', title: 'Body only', content: 'alpha in body' }),
+      makeNote({ id: 'title', title: 'Alpha guide', content: 'text' }),
+    ];
+
+    const results = searchNotes(notes, [], 'alpha');
+
+    expect(results.map((result) => result.note.id)).toEqual(['title', 'body']);
+    expect(results[0].titleMatch).toBe(true);
+    expect(results[1].snippet).toContain('alpha');
+  });
+
+  it('reads fresh content from a new note object', () => {
+    const original = makeNote({ id: 'n1', title: 'Note', content: 'nothing here' });
+    expect(searchNotes([original], [], 'needle')).toHaveLength(0);
+
+    const updated = { ...original, content: 'a needle appears', updatedAt: 2 };
+    expect(searchNotes([updated], [], 'needle')).toHaveLength(1);
   });
 });
 

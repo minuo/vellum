@@ -25,6 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Folder, NoteDoc, ThemeMode, ViewMode } from '../types/workspace';
 import { getFolderPath } from '../utils/markdown';
 
@@ -737,6 +738,8 @@ export function CommandPaletteModal({
     }
   };
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(open);
+
   if (!open) return null;
 
   return (
@@ -748,6 +751,7 @@ export function CommandPaletteModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161B22] shadow-2xl overflow-hidden flex flex-col transition-all"
       >

@@ -9,6 +9,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Folder, WorkspaceBackup } from '../types/workspace';
 import { getFolderPath, parseWorkspaceBackup } from '../utils/markdown';
 import {
@@ -17,6 +18,8 @@ import {
   requestPersistentStorage,
   type StorageInfo,
 } from '../utils/storageInfo';
+
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
 interface DataPortabilityModalProps {
   open: boolean;
@@ -53,6 +56,7 @@ export function DataPortabilityModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [isRequestingPersist, setIsRequestingPersist] = useState(false);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open);
 
   useEffect(() => {
     if (open) {
@@ -135,6 +139,14 @@ export function DataPortabilityModal({
     if (!file) return;
     setErrorMessage(null);
 
+    if (file.size > MAX_BACKUP_BYTES) {
+      setPendingBackup(null);
+      setErrorMessage(
+        `Backup file is too large (${formatBytes(file.size)}). Maximum supported size is 50 MB.`
+      );
+      return;
+    }
+
     try {
       const text = await file.text();
       const parsed = parseWorkspaceBackup(text);
@@ -154,6 +166,7 @@ export function DataPortabilityModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161B22] shadow-xl overflow-hidden"
       >

@@ -60,6 +60,8 @@ npm run dev
 - 笔记、文件夹、模板和界面偏好保存在 `localStorage`（常见上限约 5MB）。
 - 图片保存在 IndexedDB 中，单张不超过 15MB；较大的图片会自动压缩到最长边 2048px。
 - 当 `localStorage` 写入失败（例如配额已满）时，页头与编辑器底部会显示 **Save failed**，请立即通过「Import / Backup」导出备份。
+- 超过一周未备份（或首次使用满一周仍未备份）时，启动后会提示一次，可直接打开备份弹窗；备份文件超过 50MB 会被拒绝并给出提示。
+- 弹窗支持焦点陷阱，关闭后会把焦点归还给触发按钮。
 - 「Import / Backup」会显示 Workspace 数据占用（以约 5MB 的 localStorage 上限为参考）和浏览器源配额，并可申请持久化存储；获得授权后，浏览器不会在空间不足时自动清理数据。
 - 多标签页同时编辑时，其他标签页的写入会触发顶部提示；可选择重新加载以载入最新数据（当前标签页未保存的改动会丢失）。
 - 若界面发生未捕获异常，会显示兜底页；数据仍保存在浏览器中，可重新加载，或先导出备份再处理。
@@ -113,6 +115,7 @@ Markdown 渲染顺序：`marked` 解析 → `DOMPurify` 净化 → DOM 后处理
 - 命令面板、模板弹窗、导入/备份弹窗通过 `React.lazy` 按需加载，首屏只包含编辑器、预览和必要依赖。
 - `highlight.js` 使用 `core` 构建并按需注册常用语言（bash、c/cpp/csharp、css、diff、dockerfile、go、ini、java、javascript、json、markdown、php、powershell、python、ruby、rust、scss、sql、typescript、xml、yaml）；新增语言时在 `src/utils/markdown.ts` 中注册。
 - 生产构建将 React、Markdown 相关依赖和图标库拆为独立 vendor chunk，便于浏览器长期缓存。
+- 全文搜索按笔记对象缓存小写文本，标签统计在标签或笔记集合未变化时直接复用，避免输入时重复扫描。
 
 ### 状态与持久化
 
